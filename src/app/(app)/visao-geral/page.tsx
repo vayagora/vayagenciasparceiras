@@ -6,6 +6,7 @@ import { brl, fmtDate, fmtDateTime, plural } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { ExpeditionList } from "@/components/ExpeditionList";
 import { SyncButton } from "./SyncButton";
+import { MoveDeal } from "../expedicoes/[id]/MoveDeal";
 
 export const metadata = { title: "Visão geral" };
 
@@ -106,13 +107,28 @@ export default async function OverviewPage() {
         <section className="card pad stack" style={{ borderColor: "var(--red-300)", background: "var(--red-50)" }}>
           <div className="ttl">
             <h2 className="section-title">{plural(noExp.length, "negócio da agência sem expedição", "negócios da agência sem expedição")}</h2>
-            <Tip>Negócios marcados como de agência parceira no HubSpot cujo destino e datas não combinam com nenhuma expedição do parceiro. Corrija o roteiro no HubSpot ou crie a expedição.</Tip>
+            <Tip>Negócios da agência com viagem futura cujo destino e datas não combinam com nenhuma expedição do parceiro (nem a até 30 dias de uma). Corrija o roteiro no HubSpot, crie a expedição ou use “Mover para outra expedição”.</Tip>
           </div>
-          <div className="row">
+          <div className="stack" style={{ gap: 8 }}>
             {noExp.map((r) => (
-              <a key={r.deal.id} href={r.deal.hubspot_id ? `https://app.hubspot.com/contacts/${portal}/record/0-3/${r.deal.hubspot_id}` : undefined} target="_blank" rel="noreferrer" className="btn outline sm">
-                {r.deal.name || `#${r.deal.hubspot_id}`} · {r.partner?.name}
-              </a>
+              <div key={r.deal.id} className="row" style={{ gap: 10 }}>
+                <a href={r.deal.hubspot_id ? `https://app.hubspot.com/contacts/${portal}/record/0-3/${r.deal.hubspot_id}` : undefined} target="_blank" rel="noreferrer" className="btn outline sm">
+                  {r.deal.name || `#${r.deal.hubspot_id}`} · {r.partner?.name}
+                </a>
+                <MoveDeal
+                  dealId={r.deal.id}
+                  no=""
+                  current="auto"
+                  options={[
+                    { value: "auto", label: "Automático (regra do sistema)" },
+                    ...exps
+                      .filter((e) => e.partner_id === r.partner?.id)
+                      .sort((a, b) => (a.start_date < b.start_date ? -1 : 1))
+                      .map((e) => ({ value: e.id, label: `${e.name} · ${fmtDate(e.start_date)}` })),
+                    { value: "none", label: "Nenhuma expedição (não remunera)" },
+                  ]}
+                />
+              </div>
             ))}
           </div>
         </section>

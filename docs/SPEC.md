@@ -1,7 +1,11 @@
 # Sistema de Empresas Parceiras — Especificação técnica
 
-Versão 2.8 · baseada no protótipo aprovado (canvas "Vay Agora — Expedições com parceiros") e no acordo
+Versão 2.9 · baseada no protótipo aprovado (canvas "Vay Agora — Expedições com parceiros") e no acordo
 "Vay Agência parceira — Regras de Negócio Padrões" (`public/docs/regras-de-negocio-padrao.pdf`).
+
+**Mudanças na 2.9 — limite de 30 dias e "Mover para outra expedição":**
+1. Negócio sinalizado sem destino/data compatível só vai para "A conferir" da expedição de data mais próxima se estiver **a até 30 dias** dela. Sem nenhuma nesse prazo: viagem **futura** fica "sem expedição" (pendência na Visão geral); viagem **que já passou** só informa ("Viagem passada sem expedição"), sem pendência e sem remunerar.
+2. **"Mover para outra expedição"** (Vay): em Passageiros, A conferir e na lista "sem expedição" da Visão geral, uma lista com todas as expedições da agência, "Nenhuma expedição (não remunera)" e "Automático (regra do sistema)". A escolha vale sobre a regra automática (`deals.override_expedition_id`/`override_none`, com quem e quando; migração 0018) e a sincronização não apaga. Só negócios sinalizados.
 
 **Mudanças na 2.8:** home pública de divulgação em `/` (`src/app/(public)/HomeLanding.tsx`), para enviar aos prospects: sem formulário, só "Entrar". Sem sessão mostra a home; com sessão redireciona ao painel. Não indexada (`robots` noindex/nofollow + `public/robots.txt`), com prévia Open Graph (`opengraph-image`). O login tem "← Conhecer o programa".
 

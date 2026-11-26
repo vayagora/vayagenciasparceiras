@@ -71,8 +71,8 @@ describe("vínculo negócio → expedição (sempre automático)", () => {
     expect(r.reason).toContain("4 dias antes");
   });
 
-  it("Paris fora da janela (sinalizado): vai para A conferir na expedição de data mais próxima e não remunera até a Vay decidir", () => {
-    const d = deal({ legs: [{ city: "Paris", date: "2026-08-01" }], end_date: "2026-08-10" });
+  it("Paris a menos de 30 dias de Madrid (sinalizado): vai para A conferir na expedição de data mais próxima e não remunera até a Vay decidir", () => {
+    const d = deal({ legs: [{ city: "Paris", date: "2026-11-01" }], end_date: "2026-11-05" });
     const [r] = resolveDeals([d], [partner], [madrid]);
     expect(r.exp?.id).toBe("eMad");
     expect(flagKeys(r)).toEqual(["revisar"]);
@@ -82,11 +82,11 @@ describe("vínculo negócio → expedição (sempre automático)", () => {
     expect(l.paid).toEqual([]);
     expect(l.reviewQueue(madrid).pending.map((p) => p.reasons)).toEqual([["revisar"]]);
     // sem nenhuma expedição do parceiro: fica "sem expedição"
-    expect(flagKeys(resolveDeals([d], [partner], [])[0])).toEqual(["nenhuma"]);
+    expect(flagKeys(resolveDeals([d], [partner], [], undefined, "2026-10-01")[0])).toEqual(["nenhuma"]);
   });
 
   it("destino/datas não batem: “Marcar como passageiros” leva para a lista; “conferido” tira da conferência sem remunerar", () => {
-    const d = deal({ legs: [{ city: "Paris", date: "2026-08-01" }], end_date: "2026-08-10" });
+    const d = deal({ legs: [{ city: "Paris", date: "2026-11-01" }], end_date: "2026-11-05" });
     const ok = new Ledger([d], [partner], [madrid], { approvals: [{ id: "a", expedition_id: "eMad", deal_id: d.id, passenger_keys: ["c:hs-Ana"], approved_by_name: "", approved_at: "" }] });
     expect(ok.lines(madrid).map((x) => x.name)).toEqual(["Ana"]);
     expect(ok.earnings("eMad").total).toBeCloseTo(450);
@@ -120,9 +120,32 @@ describe("vínculo negócio → expedição (sempre automático)", () => {
     expect(r.needsReview).toBe(false);
   });
 
-  it("ajuste manual antigo no sistema é ignorado: o vínculo só muda pelo HubSpot", () => {
-    const [r] = resolveDeals([deal({ override_none: true })], [partner], [madrid]);
-    expect(r.exp?.id).toBe("eMad");
+  it("mais de 30 dias de qualquer expedição: viagem passada só informa; futura fica “sem expedição” (caso Leonardo 2024)", () => {
+    const old = deal({ legs: [{ city: "Fernando de Noronha", date: "2024-11-28", lat: -3.85, lng: -32.42 }], end_date: "2024-12-03" });
+    const [r] = resolveDeals([old], [partner], [madrid], undefined, "2026-11-26");
+    expect(r.exp).toBeNull();
+    expect(flagKeys(r)).toEqual(["passada"]);
+    expect(r.needsReview).toBe(false);
+    const fut = deal({ legs: [{ city: "Paris", date: "2027-06-01" }], end_date: "2027-06-10" });
+    const [f] = resolveDeals([fut], [partner], [madrid], undefined, "2026-11-26");
+    expect(flagKeys(f)).toEqual(["nenhuma"]);
+    expect(f.needsReview).toBe(true);
+  });
+
+  it("“Mover para outra expedição” (Vay) vale sobre a regra automática; “nenhuma” tira e não remunera", () => {
+    const lisboa: Expedition = { ...madrid, id: "eLis", city: "Lisboa", start_date: "2027-05-10" };
+    const [moved] = resolveDeals([deal({ override_expedition_id: "eLis", moved_by_name: "Ana" })], [partner], [madrid, lisboa]);
+    expect(moved.exp?.id).toBe("eLis");
+    expect(moved.manual).toBe(true);
+    expect(moved.reason).toMatch(/Movido para esta expedição pela Vay \(Ana\)/);
+    expect(moved.com.total).toBeCloseTo(450);
+    const [none] = resolveDeals([deal({ override_none: true })], [partner], [madrid]);
+    expect(none.exp).toBeNull();
+    expect(none.com.total).toBe(0);
+    expect(none.needsReview).toBe(false);
+    // expedição de outra agência não vale: cai na regra de "nenhuma"
+    const outra: Expedition = { ...lisboa, id: "eOutra", partner_id: "pB" };
+    expect(resolveDeals([deal({ override_expedition_id: "eOutra" })], [partner], [madrid, outra])[0].exp).toBeNull();
   });
 
   it("roteiro real do HubSpot (Dubai → Bangkok → Rio → BH) vincula à expedição de Bangkok", () => {
@@ -518,7 +541,7 @@ describe("hospedagem e seguro (SPEC 2.5)", () => {
   it("caso 2: datas de outra viagem não prendem o seguro à passagem; sem expedição compatível, pendência", () => {
     const luci = pax("Luciana", { is_titular: true });
     const [, r] = resolveDeals([aereo(luci), seguro(luci, { legs: [{ city: "Ásia", date: "2027-03-01" }], end_date: "2027-03-10" })], [partner], [tailandia]);
-    expect(r.flags.map((f) => f.key)).toEqual(["revisar"]); // não segue a passagem; vai para A conferir
+    expect(r.flags.map((f) => f.key)).toEqual(["nenhuma"]); // não segue a passagem; a mais de 30 dias da expedição: sem expedição
   });
 
   it("caso 3: não sinalizado só entra em A conferir se destino e data baterem", () => {

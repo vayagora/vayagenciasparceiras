@@ -155,6 +155,35 @@ export async function approveJointDeal(expId: string, dealId: string): Promise<F
   return { ok: "Passageiros do negócio marcados." };
 }
 
+// "Mover para outra expedição" (Vay): o negócio da agência passa a fazer parte da expedição escolhida
+// (ou de nenhuma: não remunera). "auto" desfaz e volta às regras automáticas.
+export async function moveDeal(dealId: string, target: string): Promise<FormState> {
+  const s = await requireVay();
+  const { deals, exps, partners } = await loadWorld();
+  const d = deals.find((x) => x.id === dealId);
+  if (!d || d.signaled === false) return { error: "Só negócios sinalizados da agência podem ser movidos." };
+  const partner = partners.find((p) => p.afiliado === d.afiliado);
+  if (target !== "auto" && target !== "none" && !exps.some((e) => e.id === target && e.partner_id === partner?.id))
+    return { error: "Escolha uma expedição desta agência." };
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("deals")
+    .update(
+      target === "auto"
+        ? { override_expedition_id: null, override_none: false, moved_by_name: "", moved_at: null }
+        : {
+            override_expedition_id: target === "none" ? null : target,
+            override_none: target === "none",
+            moved_by_name: s.profile.full_name || s.profile.email,
+            moved_at: new Date().toISOString(),
+          },
+    )
+    .eq("id", dealId);
+  if (error) return { error: "Não foi possível mover o negócio." };
+  await afterReview();
+  return { ok: target === "auto" ? "Negócio voltou para a regra automática." : target === "none" ? "Negócio tirado das expedições." : "Negócio movido." };
+}
+
 // Devolve um negócio conjunto aprovado para "A conferir" (o negócio inteiro).
 export async function unapproveJointDeal(expId: string, dealId: string): Promise<FormState> {
   await requireVay();

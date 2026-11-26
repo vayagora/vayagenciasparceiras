@@ -8,13 +8,14 @@
 import { useState, useTransition } from "react";
 import type { Tone } from "@/lib/commission";
 import { approveJointDeal, setPersonReviewed } from "../../actions";
+import { MoveDeal, type MoveOption } from "./MoveDeal";
 
 export type ReviewRow = {
   key: string;
   name: string;
   email: string;
   reasons: { label: string; tone: Tone }[];
-  deals: { id: string; no: string; url: string | null; stage: string; route: string; fix: string; canApprove: boolean }[];
+  deals: { id: string; no: string; url: string | null; stage: string; route: string; fix: string; canApprove: boolean; move: string | null }[];
   canConfer: boolean; // tem negócio não sinalizado: pode marcar como conferido
   reviewed: string | null; // "Conferido por X em dd/mm/aaaa"
   group: string;
@@ -22,7 +23,7 @@ export type ReviewRow = {
   matesTxt: string;
 };
 
-export function ReviewTable({ expId, rows, done, emptyText }: { expId: string; rows: ReviewRow[]; done: boolean; emptyText: string }) {
+export function ReviewTable({ expId, rows, done, emptyText, moveOptions = [] }: { expId: string; rows: ReviewRow[]; done: boolean; emptyText: string; moveOptions?: MoveOption[] }) {
   return (
     <div className="table-wrap">
       <table className="tbl clients" style={{ minWidth: 900 }}>
@@ -36,7 +37,7 @@ export function ReviewTable({ expId, rows, done, emptyText }: { expId: string; r
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => <Row key={r.key} expId={expId} r={r} done={done} />)}
+          {rows.map((r) => <Row key={r.key} expId={expId} r={r} done={done} moveOptions={moveOptions} />)}
           {rows.length === 0 ? (
             <tr><td colSpan={5} className="empty">{emptyText}</td></tr>
           ) : null}
@@ -46,7 +47,7 @@ export function ReviewTable({ expId, rows, done, emptyText }: { expId: string; r
   );
 }
 
-function Row({ expId, r, done }: { expId: string; r: ReviewRow; done: boolean }) {
+function Row({ expId, r, done, moveOptions }: { expId: string; r: ReviewRow; done: boolean; moveOptions: MoveOption[] }) {
   const [pending, start] = useTransition();
   const [err, setErr] = useState("");
   const run = (fn: () => Promise<{ error?: string } | undefined>) =>
@@ -79,6 +80,7 @@ function Row({ expId, r, done }: { expId: string; r: ReviewRow; done: boolean })
                 Marcar como passageiros
               </button>
             ) : null}
+            {!r.sub && d.move !== null ? <div style={{ marginTop: 4 }}><MoveDeal dealId={d.id} no="" current={d.move} options={moveOptions} /></div> : null}
           </div>
         ))}
       </td>

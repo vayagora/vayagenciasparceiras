@@ -99,8 +99,11 @@ export type Deal = {
   voo: number;
   hotel: number;
   seguro: number;
+  // "Mover para outra expedição" (Vay, SPEC 2.9): expedição escolhida, ou nenhuma
   override_expedition_id: string | null;
   override_none: boolean;
+  moved_by_name?: string;
+  moved_at?: string | null;
   reviewed: boolean;
   // Quem conferiu, quando e quais avisos (chaves) estavam na conferência
   reviewed_at?: string | null;

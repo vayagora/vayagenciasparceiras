@@ -3,7 +3,7 @@
 import { AIRPORTS } from "./airports";
 import { cityOf, kmBetween } from "./cities";
 import { dealCom, paymentKind, withCashback, ZERO, type Money, type Tone } from "./commission";
-import { dayNum, digits, dm, lower } from "./format";
+import { dayNum, digits, dm, lower, todayIso } from "./format";
 import type { Deal, Expedition, Partner, Passenger } from "./types";
 
 // Tolerâncias padrão (configuráveis por parâmetro)
@@ -103,7 +103,10 @@ export function evalDeal(
 
 // ---------------------------------------------------------------- Resolução
 
-export type FlagKey = "aprox" | "multi" | "nenhuma" | "revisar" | "nao_sinalizado" | "credito" | "misto" | "ajustado";
+export type FlagKey = "aprox" | "multi" | "nenhuma" | "revisar" | "passada" | "fora" | "nao_sinalizado" | "credito" | "misto" | "ajustado";
+
+// Janela para levar um negócio sinalizado sem destino/data compatível à conferência de uma expedição (SPEC 2.9)
+export const REVIEW_WINDOW: Tolerances = { before: 30, after: 30, radiusKm: 0 };
 export type Flag = { key: FlagKey; label: string; tone: Tone };
 
 // Só estes pedem correção no HubSpot (pendência da Vay). Os demais apenas informam.
@@ -117,6 +120,8 @@ export type Resolved = {
   reason: string;
   // Expedições compatíveis, da mais provável para a menos
   candIds: string[];
+  // Movido pela Vay ("Mover para outra expedição")
+  manual?: boolean;
   // Cashback: só negócio ganho vinculado a expedição remunera
   com: Money;
   // Pendência: corrigir no HubSpot (some quando o HubSpot for corrigido)
@@ -202,7 +207,7 @@ export function matchExpedition(d: Pick<Deal, "legs" | "end_date">, exps: Expedi
 
 // Vínculo de cada negócio (SPEC 2.0): sempre automático, pelo parceiro + destino + data.
 // Mais de uma expedição possível → a de maior pontuação (destino e datas mais próximos), com aviso só informativo.
-export function resolveDeals(deals: Deal[], partners: Partner[], exps: Expedition[], tol: Tolerances = DEFAULT_TOL): Resolved[] {
+export function resolveDeals(deals: Deal[], partners: Partner[], exps: Expedition[], tol: Tolerances = DEFAULT_TOL, today = todayIso()): Resolved[] {
   const byAfiliado = new Map(partners.map((p) => [p.afiliado, p]));
   const ranked = (pool: Expedition[], d: Deal, origins = false) =>
     pool
@@ -243,6 +248,27 @@ export function resolveDeals(deals: Deal[], partners: Partner[], exps: Expeditio
       return r;
     }
 
+    // Movido pela Vay ("Mover para outra expedição", SPEC 2.9): vale sobre qualquer regra automática
+    if (d.override_none || d.override_expedition_id) {
+      r.manual = true;
+      const target = d.override_expedition_id ? exps.find((e) => e.id === d.override_expedition_id && (!p || e.partner_id === p.id)) : undefined;
+      if (target) {
+        r.exp = target;
+        r.candIds = [target.id];
+        r.reason = `Movido para esta expedição pela Vay${d.moved_by_name ? ` (${d.moved_by_name})` : ""}.`;
+        if (d.stage_kind === "won") {
+          const c = cashback(d);
+          r.com = c.com;
+          r.flags.push(...c.flags);
+        }
+      } else {
+        r.reason = `Tirado das expedições pela Vay${d.moved_by_name ? ` (${d.moved_by_name})` : ""}: não remunera.`;
+        r.flags.push({ key: "fora", label: "Sem expedição (movido pela Vay)", tone: "neutral" });
+      }
+      r.needsReview = false;
+      return r;
+    }
+
     const cands = p ? ranked(exps.filter((e) => e.partner_id === p.id), d, true) : [];
     if (cands.length) {
       r.exp = cands[0].e;
@@ -257,9 +283,10 @@ export function resolveDeals(deals: Deal[], partners: Partner[], exps: Expeditio
         r.flags.push(...c.flags);
       }
     } else if (d.stage_kind !== "lost") {
-      // Sinalizado, mas destino/datas não batem: vai para "A conferir" da expedição do parceiro de data mais próxima
-      // (SPEC 2.6). Sem nenhuma expedição do parceiro, fica como "sem expedição" (Visão geral).
-      const near = p ? nearestByDate(d, exps.filter((e) => e.partner_id === p.id)) : null;
+      // Sinalizado, mas destino/datas não batem: vai para "A conferir" da expedição do parceiro de data mais próxima,
+      // desde que a até 30 dias dela (SPEC 2.6/2.9). Sem nenhuma nesse prazo: viagem futura fica como "sem expedição"
+      // (pendência na Visão geral); viagem que já passou só informa.
+      const near = p ? nearestByDate(d, exps.filter((e) => e.partner_id === p.id && dateFit(d, e, REVIEW_WINDOW) !== null)) : null;
       if (near) {
         r.exp = near;
         r.reason = `Destino e datas desta viagem não batem com nenhuma expedição de ${p!.name}; ficou na de data mais próxima para conferência.`;
@@ -269,6 +296,9 @@ export function resolveDeals(deals: Deal[], partners: Partner[], exps: Expeditio
           r.com = c.com;
           r.flags.push(...c.flags);
         }
+      } else if (dayNum(d.end_date) < dayNum(today)) {
+        r.reason = "Viagem que já passou, sem expedição da agência nessas datas: não remunera.";
+        r.flags.push({ key: "passada", label: "Viagem passada sem expedição", tone: "neutral" });
       } else {
         r.reason = p
           ? `Nenhuma expedição de ${p.name} combina com as datas e o destino desta viagem.`
@@ -319,7 +349,7 @@ function linkStaysAndInsurance(rs: Resolved[], exps: Expedition[], tol: Toleranc
   }
   return rs.map((r) => {
     const d = r.deal;
-    if (d.signaled === false || !isStayOrInsurance(d) || !r.partner) return r;
+    if (d.signaled === false || !isStayOrInsurance(d) || !r.partner || r.manual) return r;
     const viaAir = travellers(d)
       .flatMap((p) => keysOf(p).flatMap((k) => air.get(k) ?? []))
       .filter((x) => x.exp.partner_id === r.partner!.id)

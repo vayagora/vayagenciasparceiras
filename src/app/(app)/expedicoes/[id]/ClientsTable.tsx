@@ -8,6 +8,7 @@ import type { Tone } from "@/lib/commission";
 import type { StageId } from "@/lib/types";
 import { buildXlsx, slug, type Cell } from "@/lib/xlsx";
 import { unapproveJointDeal } from "../../actions";
+import { MoveDeal, type MoveOption } from "./MoveDeal";
 import { ProductCell, type ProductDeal } from "./ProductCell";
 
 type Product = "voo" | "hotel" | "seguro";
@@ -27,6 +28,8 @@ export type TableRow = {
   group: string;
   // Negócios conjuntos aprovados pela Vay (botão "Voltar para conferência", só Vay)
   approved: { dealId: string; no: string }[];
+  // Negócios cuja linha principal é esta ("Mover para outra expedição", só Vay)
+  moves: { dealId: string; no: string; current: string }[];
   // Rastreio (só Vay): outros passageiros do mesmo negócio e onde estão
   matesTxt?: string;
 };
@@ -43,6 +46,7 @@ export function ClientsTable({
   expName,
   emptyText,
   companionExpId,
+  moveOptions = [],
 }: {
   rows: TableRow[];
   earnHeader: string;
@@ -51,6 +55,7 @@ export function ClientsTable({
   emptyText: string;
   // Vay: id da expedição para o botão "Voltar para conferência" (parceiro: ausente)
   companionExpId?: string;
+  moveOptions?: MoveOption[];
 }) {
   const [q, setQ] = useState("");
   const [fStage, setFStage] = useState("");
@@ -223,6 +228,7 @@ export function ClientsTable({
                 {companionExpId ? (
                   <td>
                     {!r.sub ? r.approved.map((a) => <BackToReview key={a.dealId} expId={companionExpId} dealId={a.dealId} no={a.no} />) : null}
+                    {r.moves.map((m) => <MoveDeal key={m.dealId} dealId={m.dealId} no={r.moves.length > 1 ? m.no : ""} current={m.current} options={moveOptions} />)}
                   </td>
                 ) : null}
               </tr>

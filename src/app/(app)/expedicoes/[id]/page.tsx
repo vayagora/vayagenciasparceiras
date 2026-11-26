@@ -35,6 +35,19 @@ export default async function ExpeditionPage({ params, searchParams }: { params:
   const matesTxt = (mates: Mate[]) =>
     isVay && mates.length ? `Mesmo negócio: ${mates.map((m) => `${m.name} (${m.dealNo}, ${WHERE[m.where]})`).join(" · ")}` : undefined;
 
+  // "Mover para outra expedição" (Vay): expedições desta agência + nenhuma + automático
+  const moveValue = (d: Resolved["deal"]) => (d.override_none ? "none" : d.override_expedition_id ?? "auto");
+  const moveOptions = isVay
+    ? [
+        { value: "auto", label: "Automático (regra do sistema)" },
+        ...world.exps
+          .filter((e) => e.partner_id === exp.partner_id)
+          .sort((a, b) => (a.start_date < b.start_date ? -1 : 1))
+          .map((e) => ({ value: e.id, label: `${e.name} · ${fmtDate(e.start_date)}` })),
+        { value: "none", label: "Nenhuma expedição (não remunera)" },
+      ]
+    : [];
+
   const pd = (r: Resolved, value: number | null): ProductDeal => ({ id: r.deal.id, no: dealNo(r.deal), value, details: r.deal.details ?? {} });
   const won = (rs: Resolved[]) => rs.filter((r) => r.deal.stage_kind === "won");
   const tableRows: TableRow[] = ledger.lines(exp).map((l) => {
@@ -56,6 +69,7 @@ export default async function ExpeditionPage({ params, searchParams }: { params:
       hsNote: l.note,
       group: l.group,
       approved: l.approved.map((r) => ({ dealId: r.deal.id, no: dealNo(r.deal) })),
+      moves: isVay ? l.primary.map((r) => ({ dealId: r.deal.id, no: dealNo(r.deal), current: moveValue(r.deal) })) : [],
       matesTxt: matesTxt(l.mates),
     };
   });
@@ -87,6 +101,7 @@ export default async function ExpeditionPage({ params, searchParams }: { params:
     deals: p.deals.map((r) => ({
       id: r.deal.id,
       canApprove: r.deal.signaled !== false && (isJointDeal(r.deal) || isMismatch(r)),
+      move: r.deal.signaled !== false ? moveValue(r.deal) : null,
       no: dealNo(r.deal),
       url: hsUrl(r.deal.hubspot_id),
       stage: stageOf(dealStage(r.deal)).label,
@@ -216,6 +231,7 @@ export default async function ExpeditionPage({ params, searchParams }: { params:
             expName={exp.name}
             emptyText="Nenhum negócio da agência no HubSpot para esta expedição ainda."
             companionExpId={isVay ? exp.id : undefined}
+            moveOptions={moveOptions}
           />
         </section>
       ) : (
@@ -235,6 +251,7 @@ export default async function ExpeditionPage({ params, searchParams }: { params:
             rows={(tab === "conferir" ? queue.pending : queue.done).map(reviewRow)}
             done={tab === "conferidos"}
             emptyText={tab === "conferir" ? "Nada para conferir nesta expedição." : "Nenhum passageiro conferido ainda."}
+            moveOptions={moveOptions}
           />
         </section>
       )}
