@@ -2,7 +2,7 @@
 
 Portal de visualização: as agências parceiras acompanham suas expedições, os clientes e as comissões sobre as vendas da Vay Agora; a equipe Vay acompanha todos os parceiros. Todo lançamento é feito no HubSpot (SPEC 2.0).
 
-O protótipo original está no claude.ai: *Vay Agora — Expedições com parceiros*.
+O protótipo original está no claude.ai: *Vay Agora — Expedições com parceiros*. Para integrar com outro sistema, veja `docs/HANDOFF.md`.
 
 ## Como funciona
 
@@ -26,7 +26,7 @@ O protótipo original está no claude.ai: *Vay Agora — Expedições com parcei
 ### 1. Supabase (banco e login)
 
 1. Crie uma conta em <https://supabase.com> e um projeto novo (região *South America (São Paulo)*).
-2. Em **SQL Editor › New query**, cole o conteúdo de `supabase/migrations/0001_init.sql` e clique em **Run**. Depois, numa nova query de cada vez, faça o mesmo com as demais migrações, em ordem (`0002` a `0006`).
+2. Em **SQL Editor › New query**, cole o conteúdo de `supabase/migrations/0001_init.sql` e clique em **Run**. Depois, numa nova query de cada vez, faça o mesmo com as demais migrações, em ordem (`0002` a `0018`).
 3. *(Opcional, para testar)* Rode também `supabase/seed_demo.sql`. Ele cria os 3 parceiros, as 6 expedições e os clientes do protótipo.
 4. Em **Authentication › Sign In / Providers**, desligue **Allow new users to sign up**. O acesso é só por convite.
 5. Em **Authentication › Emails**, troque o link dos modelos:
@@ -36,7 +36,7 @@ O protótipo original está no claude.ai: *Vay Agora — Expedições com parcei
 
 ### 2. Vercel (hospedagem)
 
-1. Em <https://vercel.com>, entre com o GitHub e importe o repositório `zaidan-hub/vayagenciasparceiras`.
+1. Em <https://vercel.com>, entre com o GitHub e importe o repositório `vayagora/vayagenciasparceiras`.
 2. Em **Environment Variables**, preencha as variáveis de `.env.example`:
    - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
    - `NEXT_PUBLIC_SITE_URL`: o endereço final (ex.: `https://vayagenciasparceiras.vercel.app`)
