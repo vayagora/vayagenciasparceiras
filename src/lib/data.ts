@@ -56,6 +56,8 @@ export type World = {
   credits: CreditEntry[];
   reviews: ExpeditionReview[];
   approvals: ExpeditionApproval[];
+  // Primeira compra na Vay de cada contato do HubSpot (só a Vay recebe; para o parceiro vem vazio)
+  firstPurchase: Map<string, string | null>;
   ledger: Ledger;
 };
 
@@ -68,7 +70,7 @@ export const loadWorld = cache(async (): Promise<World> => {
 // fullView = Vay (ou o sistema, com a chave de serviço): calcula as pendências a partir de tudo.
 // Parceiro: usa as pendências gravadas pelo sistema (ele não enxerga os negócios não sinalizados).
 export async function buildWorld(supabase: SupabaseClient, fullView: boolean): Promise<World> {
-  const [partners, exps, deals, passengers, credits, reviews, approvals, pending] = await Promise.all([
+  const [partners, exps, deals, passengers, credits, reviews, approvals, pending, firsts] = await Promise.all([
     supabase.from("partners").select("*").order("name"),
     supabase.from("expeditions").select("*").order("start_date"),
     supabase.from("deals").select("*").order("closed_on", { ascending: false, nullsFirst: false }),
@@ -81,8 +83,12 @@ export async function buildWorld(supabase: SupabaseClient, fullView: boolean): P
     // Negócios conjuntos aprovados e pendências calculadas (o parceiro lê os das próprias expedições)
     supabase.from("expedition_approvals").select("*"),
     supabase.from("expedition_pending").select("*"),
+    // Primeira compra dos clientes (cards "Clientes adquiridos", só Vay)
+    fullView
+      ? supabase.from("contact_first_purchase").select("hubspot_contact_id, first_won_on").range(0, 49999)
+      : Promise.resolve({ data: [], error: null }),
   ]);
-  for (const r of [partners, exps, deals, passengers, credits, reviews, approvals, pending]) {
+  for (const r of [partners, exps, deals, passengers, credits, reviews, approvals, pending, firsts]) {
     if (r.error) throw new Error(r.error.message);
   }
   const byDeal = new Map<string, Passenger[]>();
@@ -108,6 +114,9 @@ export async function buildWorld(supabase: SupabaseClient, fullView: boolean): P
     credits: ((credits.data ?? []) as CreditEntry[]).map((c) => ({ ...c, amount: Number(c.amount) })),
     reviews: (reviews.data ?? []) as ExpeditionReview[],
     approvals: (approvals.data ?? []) as ExpeditionApproval[],
+    firstPurchase: new Map(
+      ((firsts.data ?? []) as { hubspot_contact_id: string; first_won_on: string | null }[]).map((f) => [f.hubspot_contact_id, f.first_won_on]),
+    ),
   };
   const ledger = new Ledger(w.deals, w.partners, w.exps, {
     reviews: w.reviews,

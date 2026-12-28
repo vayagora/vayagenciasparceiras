@@ -550,3 +550,29 @@ describe("hospedagem e seguro (SPEC 2.5)", () => {
     expect(resolveDeals([ns([{ city: "Ásia", date: "2026-11-30" }])], [partner], [tailandia])[0].suggested).toBeNull();
   });
 });
+
+// ---------------------------------------------------------------- Cards da Vay: volume vendido e clientes adquiridos
+
+describe("cards da expedição (Vay): volume vendido e clientes adquiridos", () => {
+  it("soma o valor uma vez por negócio e conta como adquirido quem tem a primeira compra na Vay nesta expedição", () => {
+    const novo = deal({ passengers: [pax("Nina", { is_titular: true })], closed_on: "2026-09-10", voo: 5000, hotel: 0, seguro: 0 });
+    const antigo = deal({ passengers: [pax("Otto", { is_titular: true })], closed_on: "2026-09-12", voo: 0, hotel: 3000, seguro: 0 });
+    const semContato = deal({ passengers: [pax("Pia", { is_titular: true, hubspot_contact_id: null })], voo: 1000, hotel: 0, seguro: 0 });
+    const aberto = open({ passengers: [pax("Rui", { is_titular: true })] });
+    const l = new Ledger([novo, antigo, semContato, aberto], [partner], [madrid]);
+    const first = new Map<string, string | null>([
+      ["hs-Nina", "2026-09-10"], // a primeira compra é esta
+      ["hs-Otto", "2024-05-02"], // já tinha comprado antes
+    ]);
+    expect(l.results(madrid, first)).toEqual({ volume: 9000, clients: 3, acquired: 1, unknown: 1 });
+  });
+
+  it("negócio conjunto aprovado: os dois passageiros contam; valor entra uma vez", () => {
+    const d = deal({ passengers: [pax("Lia", { is_titular: true }), pax("Rafa")], voo: 4000, hotel: 0, seguro: 0, closed_on: "2026-09-01" });
+    const l = new Ledger([d], [partner], [madrid], {
+      approvals: [{ id: "a", expedition_id: "eMad", deal_id: d.id, passenger_keys: ["c:hs-Lia", "c:hs-Rafa"], approved_by_name: "", approved_at: "" }],
+    });
+    const r = l.results(madrid, new Map([["hs-Lia", "2026-09-01"], ["hs-Rafa", null]]));
+    expect(r).toEqual({ volume: 4000, clients: 2, acquired: 2, unknown: 0 });
+  });
+});

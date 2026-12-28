@@ -23,6 +23,7 @@ import {
   type HsContact,
   type HsDeal,
   type HubspotConfig,
+  contactsFirstPurchase,
 } from "./hubspot";
 import { expEnd } from "./commission";
 import { dayNum, isoOf } from "./format";
@@ -152,7 +153,7 @@ export function matchesSomeExpedition(row: DealRow, exps: Expedition[], partnerI
 }
 
 export type Skipped = { id: string; reason: string };
-export type SyncResult = { ok: boolean; deals: number; skipped: Skipped[]; unsignaled?: number; credits?: string; error?: string };
+export type SyncResult = { ok: boolean; deals: number; skipped: Skipped[]; unsignaled?: number; credits?: string; firstPurchase?: string; error?: string };
 
 export async function syncHubspot(admin: SupabaseClient): Promise<SyncResult> {
   const cfg = hubspotConfig();
@@ -196,6 +197,7 @@ export async function syncHubspot(admin: SupabaseClient): Promise<SyncResult> {
     const skipped: Skipped[] = [];
     const keptUnsignaled: string[] = [];
     const keptSignaled: string[] = [];
+    const buyers = new Set<string>(); // contatos dos negócios ganhos da agência (cards "Clientes adquiridos")
     let n = 0;
 
     for (const h of hs) {
@@ -250,6 +252,7 @@ export async function syncHubspot(admin: SupabaseClient): Promise<SyncResult> {
       const { error: dErr } = await del;
       if (dErr) throw new Error(`passageiros ${h.id}: ${dErr.message}`);
       await admin.from("deal_passengers").update({ is_titular: false }).eq("deal_id", deal.id);
+      if (signaled && row.stage_kind === "won") for (const r of plan.rows) if (r.hubspot_contact_id) buyers.add(r.hubspot_contact_id);
       if (plan.rows.length) {
         const { error: pErr } = await admin
           .from("deal_passengers")
@@ -277,7 +280,20 @@ export async function syncHubspot(admin: SupabaseClient): Promise<SyncResult> {
     } catch (e) {
       credits = `créditos não atualizados: ${e instanceof Error ? e.message : String(e)}`;
     }
-    return finish({ ok: true, deals: n, skipped, unsignaled: keptUnsignaled.length, credits });
+    // Primeira compra na Vay de cada cliente (só Vay). Falha aqui também só avisa.
+    let firstPurchase: string | undefined;
+    try {
+      const first = await contactsFirstPurchase(cfg, [...buyers]);
+      const now = new Date().toISOString();
+      const rows = [...first].map(([hubspot_contact_id, first_won_on]) => ({ hubspot_contact_id, first_won_on, synced_at: now }));
+      for (let i = 0; i < rows.length; i += 500) {
+        const { error: fErr } = await admin.from("contact_first_purchase").upsert(rows.slice(i, i + 500), { onConflict: "hubspot_contact_id" });
+        if (fErr) throw new Error(fErr.message);
+      }
+    } catch (e) {
+      firstPurchase = `primeira compra dos clientes não atualizada: ${e instanceof Error ? e.message : String(e)}`;
+    }
+    return finish({ ok: true, deals: n, skipped, unsignaled: keptUnsignaled.length, credits, firstPurchase });
   } catch (e) {
     return finish({ ok: false, deals: 0, skipped: [], error: e instanceof Error ? e.message : String(e) });
   }

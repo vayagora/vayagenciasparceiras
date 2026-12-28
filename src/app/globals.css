@@ -224,6 +224,13 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 .stat.done { background: var(--purple-50); }
 .stat.done .n { color: var(--purple-700); font-size: 34px; }
 .stat.done .l { color: var(--purple-700); font-weight: 600; }
+/* Versão compacta (Vay, tela da expedição): 5 cards sem aumentar a altura do bloco */
+.grid-kpi.compact { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.grid-kpi.compact .kpi { padding: 14px 16px; gap: 4px; }
+.grid-kpi.compact .kpi .label { font-size: 13px; }
+.grid-kpi.compact .kpi .value { font-size: 24px; }
+.grid-kpi.compact .kpi .sub { font-size: 12px; }
+.grid-kpi.compact .kpi .highlight { margin-top: 2px; padding: 3px 10px; font-size: 12px; }
 .kpi .highlight { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; margin-top: 4px; padding: 6px 12px; border-radius: 999px; background: var(--purple-50); color: var(--purple-700); font-weight: 700; font-size: 14px; }
 .amount-in { color: #17694A; font-weight: 700; }
 .amount-out { color: var(--text-strong); font-weight: 700; }

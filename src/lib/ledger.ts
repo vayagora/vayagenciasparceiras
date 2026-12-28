@@ -344,6 +344,34 @@ export class Ledger {
     return t;
   }
 
+  // Cards da Vay: volume vendido (soma dos negócios ganhos da lista, uma vez por negócio) e clientes adquiridos.
+  // Adquirido = passageiro de negócio ganho da lista cuja primeira compra na Vay (firstPurchase, do HubSpot)
+  // não é anterior ao primeiro negócio dele nesta expedição. Sem contato no HubSpot ou ainda não sincronizado: "sem dado".
+  results(e: Expedition, firstPurchase: Map<string, string | null>): { volume: number; clients: number; acquired: number; unknown: number } {
+    const ds = this.dealsForExp(e.id);
+    const volume = ds.reduce((a, r) => a + PRODUCTS.reduce((v, k) => v + (Number(r.deal[k]) || 0), 0), 0);
+    const firstHere = new Map<string, { contact: string | null; day: string | null }>();
+    for (const r of ds)
+      for (const p of travellers(r.deal)) {
+        const k = personKey(p);
+        const cur = firstHere.get(k);
+        const day = r.deal.closed_on;
+        if (!cur) firstHere.set(k, { contact: p.hubspot_contact_id, day });
+        else if (day && (!cur.day || day < cur.day)) cur.day = day;
+      }
+    let acquired = 0;
+    let unknown = 0;
+    for (const { contact, day } of firstHere.values()) {
+      if (!contact || !firstPurchase.has(contact) || !day) {
+        unknown++;
+        continue;
+      }
+      const first = firstPurchase.get(contact);
+      if (!first || first >= day) acquired++;
+    }
+    return { volume, clients: firstHere.size, acquired, unknown };
+  }
+
   // Pendências da expedição: pessoas em "A conferir"
   pendingFor(e: Expedition): number {
     return this.reviewQueue(e).pending.length;

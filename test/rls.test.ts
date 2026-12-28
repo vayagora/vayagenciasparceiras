@@ -152,6 +152,8 @@ describe.skipIf(!url)("RLS · regras de acesso", () => {
     await db.query(sql("0015_pendencias_de_lancamento.sql"));
     await db.query(sql("0016_creditos_hubspot.sql"));
     await db.query(sql("0017_negocio_conjunto.sql"));
+    await db.query(sql("0018_mover_negocio.sql"));
+    await db.query(sql("0019_primeira_compra.sql"));
     await db.query(GRANTS);
   });
 
@@ -194,6 +196,16 @@ describe.skipIf(!url)("RLS · regras de acesso", () => {
     expect(await as(ID.pb, () => rows(`select person_name from expedition_pending`))).toEqual([{ person_name: "Bia Lopes" }]);
     await db.query(`delete from expedition_approvals`);
     await db.query(`delete from expedition_pending`);
+  });
+
+  it("0019: primeira compra dos clientes: só a Vay lê e grava; o parceiro não vê nada", async () => {
+    await db.query(`insert into contact_first_purchase (hubspot_contact_id, first_won_on) values ('901', '2025-03-01'), ('902', null)`);
+    expect(await as(ID.vay, async () => (await rows(`select hubspot_contact_id from contact_first_purchase order by 1`)).map((r) => r.hubspot_contact_id))).toEqual(["901", "902"]);
+    await as(ID.pa, async () => {
+      expect(await rows(`select * from contact_first_purchase`)).toEqual([]);
+      await denied(`insert into contact_first_purchase (hubspot_contact_id) values ('999')`);
+    });
+    await db.query(`delete from contact_first_purchase`);
   });
 
   it("0014: conferência por passageiro é só da Vay; uma marcação por pessoa na expedição", async () => {

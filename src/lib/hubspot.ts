@@ -510,6 +510,38 @@ export async function dealContacts(cfg: HubspotConfig, dealIds: string[]): Promi
   return out;
 }
 
+// Primeira compra na Vay de cada contato: a menor data de fechamento entre os negócios GANHOS associados a ele
+// (qualquer rótulo: passageiro, comprador, titular). Sem negócio ganho: null.
+export async function contactsFirstPurchase(cfg: HubspotConfig, contactIds: string[]): Promise<Map<string, string | null>> {
+  const dealsOf = new Map<string, string[]>();
+  for (const part of chunk([...new Set(contactIds)], 100)) {
+    const r = await call<{ results: { from: { id: string }; to: { toObjectId: number | string }[] }[] }>(
+      cfg,
+      "/crm/v4/associations/contacts/deals/batch/read",
+      { inputs: part.map((id) => ({ id })) },
+    );
+    for (const row of r.results) dealsOf.set(String(row.from.id), row.to.map((t) => String(t.toObjectId)));
+  }
+  const wonOn = new Map<string, string>();
+  for (const part of chunk([...new Set([...dealsOf.values()].flat())], 100)) {
+    const r = await call<{ results: { id: string; properties: Record<string, string | null> }[] }>(
+      cfg,
+      "/crm/v3/objects/deals/batch/read",
+      { properties: ["closedate", "dealstage"], inputs: part.map((id) => ({ id })) },
+    );
+    for (const d of r.results) {
+      const day = toIsoDate(d.properties.closedate);
+      if (day && cfg.wonStages.includes(String(d.properties.dealstage ?? ""))) wonOn.set(d.id, day);
+    }
+  }
+  const out = new Map<string, string | null>();
+  for (const id of new Set(contactIds)) {
+    const days = (dealsOf.get(id) ?? []).map((d) => wonOn.get(d)).filter((d): d is string => !!d).sort();
+    out.set(id, days[0] ?? null);
+  }
+  return out;
+}
+
 export type HsContact = { id: string; name: string; email: string; phone: string };
 
 export async function readContacts(cfg: HubspotConfig, ids: string[]): Promise<Map<string, HsContact>> {

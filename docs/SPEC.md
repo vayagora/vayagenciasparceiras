@@ -1,7 +1,12 @@
 # Sistema de Empresas Parceiras — Especificação técnica
 
-Versão 2.9 · baseada no protótipo aprovado (canvas "Vay Agora — Expedições com parceiros") e no acordo
+Versão 2.10 · baseada no protótipo aprovado (canvas "Vay Agora — Expedições com parceiros") e no acordo
 "Vay Agência parceira — Regras de Negócio Padrões" (`public/docs/regras-de-negocio-padrao.pdf`).
+
+**Mudanças na 2.10 — resultados da expedição (só Vay):** na tela da expedição, a Vay vê, além de Clientes, Comissão e Em negociação (cards em versão compacta, sem aumentar a altura do bloco):
+1. **Clientes adquiridos**: passageiros de negócios ganhos da lista (aba Passageiros) cuja **primeira compra na Vay** (negócio ganho mais antigo associado ao contato no HubSpot, qualquer rótulo) não é anterior ao primeiro negócio dele nesta expedição. Quem já tinha comprado antes não conta; passageiro sem contato no HubSpot aparece como "sem dado". A data da primeira compra é lida a cada sincronização (`contact_first_purchase`, migração 0019, só a Vay lê).
+2. **Volume vendido**: soma do valor dos negócios ganhos da lista, uma vez por negócio.
+3. **Margem**: pendente. O HubSpot não tem um campo único de custo (passagem: tarifa + taxa de embarque + RC/FEE por trecho; hospedagem/seguro: tarifa + taxas + comissão do fornecedor); aguarda a fórmula do financeiro.
 
 **Mudanças na 2.9 — limite de 30 dias e "Mover para outra expedição":**
 1. Negócio sinalizado sem destino/data compatível só vai para "A conferir" da expedição de data mais próxima se estiver **a até 30 dias** dela. Sem nenhuma nesse prazo: viagem **futura** fica "sem expedição" (pendência na Visão geral); viagem **que já passou** só informa ("Viagem passada sem expedição"), sem pendência e sem remunerar.

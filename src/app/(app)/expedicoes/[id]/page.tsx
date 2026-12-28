@@ -29,6 +29,8 @@ export default async function ExpeditionPage({ params, searchParams }: { params:
   const portal = process.env.HUBSPOT_PORTAL_ID ?? "44656712";
   const hsUrl = (hid: string | null) => (isVay && hid ? `https://app.hubspot.com/contacts/${portal}/record/0-3/${hid}` : null);
   const released = exp.finished_at ? Number(exp.finished_amount ?? 0) : null;
+  // Cards só da Vay: clientes adquiridos e volume vendido (margem: aguardando a fórmula do financeiro)
+  const res = isVay ? ledger.results(exp, world.firstPurchase) : null;
 
   // Rastreio: onde estão os outros passageiros do mesmo negócio (só Vay)
   const WHERE: Record<Mate["where"], string> = { passageiros: "em Passageiros", conferidos: "em Conferidos", conferir: "em A conferir" };
@@ -176,7 +178,7 @@ export default async function ExpeditionPage({ params, searchParams }: { params:
         </div>
       ) : null}
 
-      <div className="grid-kpi">
+      <div className={`grid-kpi${isVay ? " compact" : ""}`}>
         <Kpi
           label="Clientes"
           value={String(t.n)}
@@ -193,6 +195,35 @@ export default async function ExpeditionPage({ params, searchParams }: { params:
           }
         />
         <Kpi label="Em negociação" value={String(t.stages.negociacao ?? 0)} sub={`${t.stages.em_contato ?? 0} em contato · ${t.stages.perdido ?? 0} não compraram`} />
+        {res ? (
+          <>
+            <Kpi
+              label="Clientes adquiridos"
+              value={String(res.acquired)}
+              sub={
+                <>
+                  {res.clients ? `de ${plural(res.clients, "cliente com compra", "clientes com compra")}` : "nenhuma compra ainda"}
+                  {res.unknown ? ` · ${res.unknown} sem dado` : ""}{" "}
+                  <Tip>
+                    Passageiros de negócios ganhos desta expedição cuja primeira compra na Vay Agora (negócio ganho mais antigo do
+                    contato no HubSpot) é a desta expedição. Quem já tinha comprado antes não conta. “Sem dado”: passageiro sem
+                    contato no HubSpot ou ainda não sincronizado.
+                  </Tip>
+                </>
+              }
+            />
+            <Kpi
+              label="Volume vendido"
+              value={brl(res.volume)}
+              sub={
+                <>
+                  {plural(t.deals, "negócio ganho", "negócios ganhos")}{" "}
+                  <Tip>Soma do valor dos negócios ganhos da agência nesta expedição (aba Passageiros), uma vez por negócio.</Tip>
+                </>
+              }
+            />
+          </>
+        ) : null}
       </div>
 
       {isVay ? (
