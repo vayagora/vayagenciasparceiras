@@ -108,6 +108,8 @@ parceiro lê só o seu. O acordo padrão é público, em `public/docs/regras-de-
 | `NEXT_PUBLIC_SITE_URL` | Endereço público do sistema | não |
 | `HUBSPOT_TOKEN` | Token do app privado / Service Key do HubSpot | **sim** |
 | `CRON_SECRET` | Senha do `/api/cron/sync` (a Vercel envia sozinha) | **sim** |
+| `NOTION_TOKEN` | Integração do Notion com acesso ao banco "Custo das milhas" (margem) | **sim** |
+| `NOTION_MILES_DB` | ID do banco "Custo das milhas" (padrão no código) | não |
 | `HUBSPOT_PORTAL_ID` | 44656712 (links para os negócios) | não |
 | `HUBSPOT_WON_STAGES`, `HUBSPOT_OPEN_STAGES`, `HUBSPOT_LOST_STAGES` | Etapas do funil (ganho = `135525686` "Emissão Realizada") | não |
 | `HUBSPOT_ORIGEM_PROP`, `HUBSPOT_ORIGEM_VALUE` | `origem_do_negocio` = "Agência parceira" | não |

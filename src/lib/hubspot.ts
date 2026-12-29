@@ -2,6 +2,7 @@
 // Layout dos campos do negócio na conta da Vay Agora: ver docs/HUBSPOT.md.
 // Segredos e o que pode mudar vêm de variáveis de ambiente (ver .env.example).
 import { AIRPORT_ALIASES, AIRPORTS } from "./airports";
+import { MARGIN_PROPS } from "./margin";
 import { CITIES, cityOf, nearestCity } from "./cities";
 import type { Product } from "./commission";
 import type { DealDetails, Leg } from "./types";
@@ -100,6 +101,7 @@ export function dealProperties(cfg: HubspotConfig): string[] {
     ...FIELDS.trechos.flatMap((t) => Object.values(t)),
     ...Object.values(FIELDS.hotel),
     ...Object.values(FIELDS.seguro),
+    ...MARGIN_PROPS,
   ];
 }
 

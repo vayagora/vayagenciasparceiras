@@ -1,4 +1,5 @@
 import { cache } from "react";
+import type { DealMargin } from "./margin";
 import { redirect } from "next/navigation";
 import { Ledger } from "./ledger";
 import { createClient } from "./supabase/server";
@@ -58,6 +59,8 @@ export type World = {
   approvals: ExpeditionApproval[];
   // Primeira compra na Vay de cada contato do HubSpot (só a Vay recebe; para o parceiro vem vazio)
   firstPurchase: Map<string, string | null>;
+  // Margem de cada negócio ganho da agência (só a Vay recebe)
+  margins: Map<string, DealMargin>;
   ledger: Ledger;
 };
 
@@ -70,7 +73,7 @@ export const loadWorld = cache(async (): Promise<World> => {
 // fullView = Vay (ou o sistema, com a chave de serviço): calcula as pendências a partir de tudo.
 // Parceiro: usa as pendências gravadas pelo sistema (ele não enxerga os negócios não sinalizados).
 export async function buildWorld(supabase: SupabaseClient, fullView: boolean): Promise<World> {
-  const [partners, exps, deals, passengers, credits, reviews, approvals, pending, firsts] = await Promise.all([
+  const [partners, exps, deals, passengers, credits, reviews, approvals, pending, firsts, margins] = await Promise.all([
     supabase.from("partners").select("*").order("name"),
     supabase.from("expeditions").select("*").order("start_date"),
     supabase.from("deals").select("*").order("closed_on", { ascending: false, nullsFirst: false }),
@@ -87,8 +90,12 @@ export async function buildWorld(supabase: SupabaseClient, fullView: boolean): P
     fullView
       ? supabase.from("contact_first_purchase").select("hubspot_contact_id, first_won_on").range(0, 49999)
       : Promise.resolve({ data: [], error: null }),
+    // Margem dos negócios (card "Margem", só Vay)
+    fullView
+      ? supabase.from("deal_margins").select("deal_id, revenue, cost, base, estimated, missing_miles").range(0, 49999)
+      : Promise.resolve({ data: [], error: null }),
   ]);
-  for (const r of [partners, exps, deals, passengers, credits, reviews, approvals, pending, firsts]) {
+  for (const r of [partners, exps, deals, passengers, credits, reviews, approvals, pending, firsts, margins]) {
     if (r.error) throw new Error(r.error.message);
   }
   const byDeal = new Map<string, Passenger[]>();
@@ -114,6 +121,12 @@ export async function buildWorld(supabase: SupabaseClient, fullView: boolean): P
     credits: ((credits.data ?? []) as CreditEntry[]).map((c) => ({ ...c, amount: Number(c.amount) })),
     reviews: (reviews.data ?? []) as ExpeditionReview[],
     approvals: (approvals.data ?? []) as ExpeditionApproval[],
+    margins: new Map(
+      ((margins.data ?? []) as (DealMargin & { deal_id: string })[]).map((m) => [
+        m.deal_id,
+        { revenue: Number(m.revenue), cost: Number(m.cost), base: Number(m.base), estimated: !!m.estimated, missing_miles: !!m.missing_miles },
+      ]),
+    ),
     firstPurchase: new Map(
       ((firsts.data ?? []) as { hubspot_contact_id: string; first_won_on: string | null }[]).map((f) => [f.hubspot_contact_id, f.first_won_on]),
     ),

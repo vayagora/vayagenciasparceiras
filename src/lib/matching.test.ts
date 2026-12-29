@@ -564,7 +564,7 @@ describe("cards da expedição (Vay): volume vendido e clientes adquiridos", () 
       ["hs-Nina", "2026-09-10"], // a primeira compra é esta
       ["hs-Otto", "2024-05-02"], // já tinha comprado antes
     ]);
-    expect(l.results(madrid, first)).toEqual({ volume: 9000, clients: 3, acquired: 1, unknown: 1 });
+    expect(l.results(madrid, first)).toMatchObject({ volume: 9000, clients: 3, acquired: 1, unknown: 1 });
   });
 
   it("negócio conjunto aprovado: os dois passageiros contam; valor entra uma vez", () => {
@@ -573,6 +573,21 @@ describe("cards da expedição (Vay): volume vendido e clientes adquiridos", () 
       approvals: [{ id: "a", expedition_id: "eMad", deal_id: d.id, passenger_keys: ["c:hs-Lia", "c:hs-Rafa"], approved_by_name: "", approved_at: "" }],
     });
     const r = l.results(madrid, new Map([["hs-Lia", "2026-09-01"], ["hs-Rafa", null]]));
-    expect(r).toEqual({ volume: 4000, clients: 2, acquired: 2, unknown: 0 });
+    expect(r).toMatchObject({ volume: 4000, clients: 2, acquired: 2, unknown: 0 });
+  });
+
+  it("margem: soma receita, custos e base dos negócios; sem dado ou milhas sem custo ficam fora", () => {
+    const a = deal({ voo: 4000, hotel: 0, seguro: 0 });
+    const b = deal({ passengers: [pax("Beto", { is_titular: true })], voo: 0, hotel: 2000, seguro: 0 });
+    const c = deal({ passengers: [pax("Caio", { is_titular: true })], voo: 1000, hotel: 0, seguro: 0 });
+    const d = deal({ passengers: [pax("Duda", { is_titular: true })], voo: 500, hotel: 0, seguro: 0 });
+    const l = new Ledger([a, b, c, d], [partner], [madrid]);
+    const margins = new Map([
+      [a.id, { revenue: 4000, cost: 3400, base: 4000, estimated: false, missing_miles: false }],
+      [b.id, { revenue: 2100, cost: 1500, base: 2000, estimated: true, missing_miles: false }],
+      [c.id, { revenue: 1000, cost: 200, base: 1000, estimated: false, missing_miles: true }],
+    ]);
+    expect(l.results(madrid, new Map(), margins).margin).toEqual({ profit: 1200, pct: 0.2, deals: 2, noMargin: 2, estimated: 1 });
+    expect(l.results(madrid, new Map()).margin).toMatchObject({ pct: null, deals: 0, noMargin: 4 });
   });
 });

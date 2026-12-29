@@ -6,7 +6,12 @@ Versão 2.10 · baseada no protótipo aprovado (canvas "Vay Agora — Expediçõ
 **Mudanças na 2.10 — resultados da expedição (só Vay):** na tela da expedição, a Vay vê, além de Clientes, Comissão e Em negociação (cards em versão compacta, sem aumentar a altura do bloco):
 1. **Clientes adquiridos**: passageiros de negócios ganhos da lista (aba Passageiros) cuja **primeira compra na Vay** (negócio ganho mais antigo associado ao contato no HubSpot, qualquer rótulo) não é anterior ao primeiro negócio dele nesta expedição. Quem já tinha comprado antes não conta; passageiro sem contato no HubSpot aparece como "sem dado". A data da primeira compra é lida a cada sincronização (`contact_first_purchase`, migração 0019, só a Vay lê).
 2. **Volume vendido**: soma do valor dos negócios ganhos da lista, uma vez por negócio.
-3. **Margem**: pendente. O HubSpot não tem um campo único de custo (passagem: tarifa + taxa de embarque + RC/FEE por trecho; hospedagem/seguro: tarifa + taxas + comissão do fornecedor); aguarda a fórmula do financeiro.
+3. **Margem** (regra do financeiro, `src/lib/margin.ts`): (receita − custos) ÷ (Valor − VM), somando os negócios ganhos da lista.
+   - Receita: Valor do negócio − VM (VM só nas compras corporativas) + Incentivo e DU de cada trecho aéreo + Comissão [Carro/Hosped/Ing/Passeio/Seg/SalaVIP] + Comissão [Ônib/Transf/Trem] trechos 1 a 3.
+   - Custos: aéreo trechos 1 a 6 (Tarifa, Taxa de Embarque, RC/FEE e Quantidade de Milhas × custo do milheiro do programa) + TARIFA e TAXAS [Carro/Hosped/...] + TARIFA e TAXAS [Ônibus/Transfer/Trem] trechos 1 a 3 + Serviços adicionais (custo) + Taxa do Fornecedor + Fee/RC [Outros custos de Gestão de Reserva].
+   - A RAV não entra. A comissão do parceiro **não** é descontada.
+   - Custo do milheiro: tabela "Custo das milhas" do Notion (página "Parâmetros de milhas"), o da data de fechamento do negócio. Negócio fechado antes da primeira vigência do programa usa a mais antiga (o card avisa). Programa sem custo cadastrado: o negócio fica fora da margem ("sem dado").
+   - Calculada na sincronização (`deal_margins`, migração 0019, só a Vay lê). Precisa de `NOTION_TOKEN` (integração do Notion com acesso ao banco "Custo das milhas"); sem ele, negócios em milhas ficam fora.
 
 **Mudanças na 2.9 — limite de 30 dias e "Mover para outra expedição":**
 1. Negócio sinalizado sem destino/data compatível só vai para "A conferir" da expedição de data mais próxima se estiver **a até 30 dias** dela. Sem nenhuma nesse prazo: viagem **futura** fica "sem expedição" (pendência na Visão geral); viagem **que já passou** só informa ("Viagem passada sem expedição"), sem pendência e sem remunerar.

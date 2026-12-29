@@ -29,8 +29,9 @@ export default async function ExpeditionPage({ params, searchParams }: { params:
   const portal = process.env.HUBSPOT_PORTAL_ID ?? "44656712";
   const hsUrl = (hid: string | null) => (isVay && hid ? `https://app.hubspot.com/contacts/${portal}/record/0-3/${hid}` : null);
   const released = exp.finished_at ? Number(exp.finished_amount ?? 0) : null;
-  // Cards só da Vay: clientes adquiridos e volume vendido (margem: aguardando a fórmula do financeiro)
-  const res = isVay ? ledger.results(exp, world.firstPurchase) : null;
+  // Cards só da Vay: clientes adquiridos, volume vendido e margem (SPEC 2.10)
+  const res = isVay ? ledger.results(exp, world.firstPurchase, world.margins) : null;
+  const pct = (n: number) => `${(n * 100).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
 
   // Rastreio: onde estão os outros passageiros do mesmo negócio (só Vay)
   const WHERE: Record<Mate["where"], string> = { passageiros: "em Passageiros", conferidos: "em Conferidos", conferir: "em A conferir" };
@@ -186,15 +187,23 @@ export default async function ExpeditionPage({ params, searchParams }: { params:
         />
         <Kpi
           accent
-          label={isVay ? "Comissão do parceiro" : "Seus ganhos nesta expedição"}
+          label={isVay ? "Comissão" : "Seus ganhos nesta expedição"}
           value={brl(released ?? t.total)}
           sub={
-            exp.finished_at
+            isVay
+              ? exp.finished_at
+                ? `Concluída em ${fmtDate(exp.finished_at.slice(0, 10))}`
+                : "A liberar"
+              : exp.finished_at
               ? `Expedição concluída em ${fmtDate(exp.finished_at.slice(0, 10))}${isVay && exp.finished_by_name ? ` por ${exp.finished_by_name}` : ""} · lançado em créditos pela Vay Agora`
               : "A liberar · vira crédito quando a Vay Agora concluir a expedição"
           }
         />
-        <Kpi label="Em negociação" value={String(t.stages.negociacao ?? 0)} sub={`${t.stages.em_contato ?? 0} em contato · ${t.stages.perdido ?? 0} não compraram`} />
+        <Kpi
+          label="Em negociação"
+          value={String(t.stages.negociacao ?? 0)}
+          sub={isVay ? `${t.stages.em_contato ?? 0} em contato` : `${t.stages.em_contato ?? 0} em contato · ${t.stages.perdido ?? 0} não compraram`}
+        />
         {res ? (
           <>
             <Kpi
@@ -202,7 +211,7 @@ export default async function ExpeditionPage({ params, searchParams }: { params:
               value={String(res.acquired)}
               sub={
                 <>
-                  {res.clients ? `de ${plural(res.clients, "cliente com compra", "clientes com compra")}` : "nenhuma compra ainda"}
+                  {res.clients ? `de ${res.clients} com compra` : "nenhuma compra"}
                   {res.unknown ? ` · ${res.unknown} sem dado` : ""}{" "}
                   <Tip>
                     Passageiros de negócios ganhos desta expedição cuja primeira compra na Vay Agora (negócio ganho mais antigo do
@@ -217,8 +226,28 @@ export default async function ExpeditionPage({ params, searchParams }: { params:
               value={brl(res.volume)}
               sub={
                 <>
-                  {plural(t.deals, "negócio ganho", "negócios ganhos")}{" "}
+                  {plural(t.deals, "negócio", "negócios")}{" "}
                   <Tip>Soma do valor dos negócios ganhos da agência nesta expedição (aba Passageiros), uma vez por negócio.</Tip>
+                </>
+              }
+            />
+            <Kpi
+              label="Margem"
+              value={res.margin.pct === null ? "—" : pct(res.margin.pct)}
+              sub={
+                <>
+                  {res.margin.deals ? brl(res.margin.profit) : "sem dado"}
+                  {res.margin.deals && res.margin.noMargin ? ` · ${res.margin.noMargin} sem dado` : ""}{" "}
+                  <Tip>
+                    Lucro bruto e margem: (receita − custos) ÷ valor do negócio, pela regra do financeiro, somando os negócios ganhos desta expedição.
+                    Receita: valor (menos VM), incentivo e DU dos trechos aéreos e comissões de fornecedor. Custos: tarifas,
+                    taxas, RC/FEE, milhas × custo do milheiro do programa na data de fechamento (tabela do Notion), serviços
+                    adicionais, taxa do fornecedor e Fee/RC. A RAV e a comissão do parceiro não entram.
+                    {res.margin.estimated
+                      ? ` ${plural(res.margin.estimated, "negócio usou", "negócios usaram")} o custo de milheiro mais antigo cadastrado (fechado antes da tabela).`
+                      : ""}
+                    {res.margin.noMargin ? " “Sem dado”: ainda não sincronizado ou milhas de programa sem custo cadastrado no Notion." : ""}
+                  </Tip>
                 </>
               }
             />

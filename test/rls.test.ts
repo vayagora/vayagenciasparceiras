@@ -208,6 +208,16 @@ describe.skipIf(!url)("RLS · regras de acesso", () => {
     await db.query(`delete from contact_first_purchase`);
   });
 
+  it("0019: margem dos negócios: só a Vay lê e grava; o parceiro não vê nem a do próprio negócio", async () => {
+    await db.query(`insert into deal_margins (deal_id, revenue, cost, base) values ($1, 1000, 800, 1000)`, [ID.dealA]);
+    expect(await as(ID.vay, () => rows(`select revenue::float from deal_margins`))).toEqual([{ revenue: 1000 }]);
+    await as(ID.pa, async () => {
+      expect(await rows(`select * from deal_margins`)).toEqual([]);
+      await denied(`insert into deal_margins (deal_id) values ($1)`, [ID.dealB]);
+    });
+    await db.query(`delete from deal_margins`);
+  });
+
   it("0014: conferência por passageiro é só da Vay; uma marcação por pessoa na expedição", async () => {
     await as(ID.pa, async () => {
       await denied(`insert into expedition_reviews (expedition_id, person_key, person_name) values ($1, 'c:902', 'Gislaine')`, [ID.expA]);

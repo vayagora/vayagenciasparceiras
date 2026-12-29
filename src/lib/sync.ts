@@ -26,6 +26,7 @@ import {
   contactsFirstPurchase,
 } from "./hubspot";
 import { expEnd } from "./commission";
+import { dealMargin, fetchMilesCosts, marginParts, type MarginParts, type MilesCost } from "./margin";
 import { dayNum, isoOf } from "./format";
 import { DEFAULT_TOL, evalDeal, matchExpedition } from "./matching";
 import type { DealDetails, Expedition, Leg, StageKind } from "./types";
@@ -153,7 +154,7 @@ export function matchesSomeExpedition(row: DealRow, exps: Expedition[], partnerI
 }
 
 export type Skipped = { id: string; reason: string };
-export type SyncResult = { ok: boolean; deals: number; skipped: Skipped[]; unsignaled?: number; credits?: string; firstPurchase?: string; error?: string };
+export type SyncResult = { ok: boolean; deals: number; skipped: Skipped[]; unsignaled?: number; credits?: string; firstPurchase?: string; margin?: string; error?: string };
 
 export async function syncHubspot(admin: SupabaseClient): Promise<SyncResult> {
   const cfg = hubspotConfig();
@@ -198,6 +199,7 @@ export async function syncHubspot(admin: SupabaseClient): Promise<SyncResult> {
     const keptUnsignaled: string[] = [];
     const keptSignaled: string[] = [];
     const buyers = new Set<string>(); // contatos dos negócios ganhos da agência (cards "Clientes adquiridos")
+    const margins: { dealId: string; parts: MarginParts; closedOn: string | null }[] = []; // card "Margem"
     let n = 0;
 
     for (const h of hs) {
@@ -252,7 +254,10 @@ export async function syncHubspot(admin: SupabaseClient): Promise<SyncResult> {
       const { error: dErr } = await del;
       if (dErr) throw new Error(`passageiros ${h.id}: ${dErr.message}`);
       await admin.from("deal_passengers").update({ is_titular: false }).eq("deal_id", deal.id);
-      if (signaled && row.stage_kind === "won") for (const r of plan.rows) if (r.hubspot_contact_id) buyers.add(r.hubspot_contact_id);
+      if (signaled && row.stage_kind === "won") {
+        for (const r of plan.rows) if (r.hubspot_contact_id) buyers.add(r.hubspot_contact_id);
+        margins.push({ dealId: deal.id, parts: marginParts(h.properties, Number(h.properties[FIELDS.amount] ?? 0) || 0), closedOn: row.closed_on });
+      }
       if (plan.rows.length) {
         const { error: pErr } = await admin
           .from("deal_passengers")
@@ -293,7 +298,23 @@ export async function syncHubspot(admin: SupabaseClient): Promise<SyncResult> {
     } catch (e) {
       firstPurchase = `primeira compra dos clientes não atualizada: ${e instanceof Error ? e.message : String(e)}`;
     }
-    return finish({ ok: true, deals: n, skipped, unsignaled: keptUnsignaled.length, credits, firstPurchase });
+    // Margem de cada negócio ganho da agência (só Vay). Custo do milheiro: tabela do Notion. Falha aqui só avisa.
+    let margin: string | undefined;
+    try {
+      let costs: MilesCost[] = [];
+      const token = process.env.NOTION_TOKEN;
+      if (token) costs = await fetchMilesCosts(token, process.env.NOTION_MILES_DB || "41d6423e664a816ebc6fd27c11ebddc8");
+      else margin = "NOTION_TOKEN não configurado: negócios em milhas ficam fora da margem";
+      const now = new Date().toISOString();
+      const rows = margins.map((m) => ({ deal_id: m.dealId, ...dealMargin(m.parts, m.closedOn, costs), synced_at: now }));
+      for (let i = 0; i < rows.length; i += 500) {
+        const { error: mErr } = await admin.from("deal_margins").upsert(rows.slice(i, i + 500), { onConflict: "deal_id" });
+        if (mErr) throw new Error(mErr.message);
+      }
+    } catch (e) {
+      margin = `margem não atualizada: ${e instanceof Error ? e.message : String(e)}`;
+    }
+    return finish({ ok: true, deals: n, skipped, unsignaled: keptUnsignaled.length, credits, firstPurchase, margin });
   } catch (e) {
     return finish({ ok: false, deals: 0, skipped: [], error: e instanceof Error ? e.message : String(e) });
   }

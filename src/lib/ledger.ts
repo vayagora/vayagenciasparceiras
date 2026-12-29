@@ -7,6 +7,7 @@
 // Valores e comissão são do negócio: entram uma única vez, na linha principal (titular), e todo total soma por negócio.
 import { addMoney, bestStage, dealStage, PRODUCTS, ZERO, type Money, type Product } from "./commission";
 import { dealNo, foldName, resolveDeals, travellers, type Resolved, type Tolerances } from "./matching";
+import type { DealMargin } from "./margin";
 import type { Deal, Expedition, ExpeditionApproval, ExpeditionPending, ExpeditionReview, Partner, Passenger, StageId } from "./types";
 
 export type ExpStats = Money & {
@@ -18,6 +19,16 @@ export type ExpStats = Money & {
   deals: number;
   stages: Partial<Record<StageId, number>>;
   bought: Record<Product, number>;
+};
+
+// Cards da Vay na expedição (SPEC 2.10)
+export type ExpResults = {
+  volume: number;
+  clients: number;
+  acquired: number;
+  unknown: number;
+  // pct = lucro bruto ÷ (Valor − VM); null sem negócio com margem
+  margin: { profit: number; pct: number | null; deals: number; noMargin: number; estimated: number };
 };
 
 // Outro passageiro de um mesmo negócio e onde ele está (rastreio entre abas)
@@ -347,7 +358,13 @@ export class Ledger {
   // Cards da Vay: volume vendido (soma dos negócios ganhos da lista, uma vez por negócio) e clientes adquiridos.
   // Adquirido = passageiro de negócio ganho da lista cuja primeira compra na Vay (firstPurchase, do HubSpot)
   // não é anterior ao primeiro negócio dele nesta expedição. Sem contato no HubSpot ou ainda não sincronizado: "sem dado".
-  results(e: Expedition, firstPurchase: Map<string, string | null>): { volume: number; clients: number; acquired: number; unknown: number } {
+  // Margem (regra do financeiro, src/lib/margin.ts): soma receita, custos e base dos negócios com margem calculada;
+  // sem dado ou com milhas de programa sem custo cadastrado ficam fora (noMargin).
+  results(
+    e: Expedition,
+    firstPurchase: Map<string, string | null>,
+    margins: Map<string, DealMargin> = new Map(),
+  ): ExpResults {
     const ds = this.dealsForExp(e.id);
     const volume = ds.reduce((a, r) => a + PRODUCTS.reduce((v, k) => v + (Number(r.deal[k]) || 0), 0), 0);
     const firstHere = new Map<string, { contact: string | null; day: string | null }>();
@@ -369,7 +386,27 @@ export class Ledger {
       const first = firstPurchase.get(contact);
       if (!first || first >= day) acquired++;
     }
-    return { volume, clients: firstHere.size, acquired, unknown };
+    const m = { revenue: 0, cost: 0, base: 0, deals: 0, noMargin: 0, estimated: 0 };
+    for (const r of ds) {
+      const x = margins.get(r.deal.id);
+      if (!x || x.missing_miles) {
+        m.noMargin++;
+        continue;
+      }
+      m.revenue += x.revenue;
+      m.cost += x.cost;
+      m.base += x.base;
+      m.deals++;
+      if (x.estimated) m.estimated++;
+    }
+    const profit = Math.round((m.revenue - m.cost) * 100) / 100;
+    return {
+      volume,
+      clients: firstHere.size,
+      acquired,
+      unknown,
+      margin: { profit, pct: m.base > 0 ? profit / m.base : null, deals: m.deals, noMargin: m.noMargin, estimated: m.estimated },
+    };
   }
 
   // Pendências da expedição: pessoas em "A conferir"
